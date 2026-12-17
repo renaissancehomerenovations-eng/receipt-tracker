@@ -1,0 +1,56 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function secretPath() { return /databases/$(database)/documents/config/secret; }
+    function accessPath() { return /databases/$(database)/documents/access/$(request.auth.uid); }
+    function signedIn() { return request.auth != null; }
+    function hasAccess() { return signedIn() && exists(accessPath()) && exists(secretPath()); }
+    function isOffice() {
+      return hasAccess() && get(accessPath()).data.role == 'office'
+        && get(accessPath()).data.code == get(secretPath()).data.officeCode;
+    }
+    function isCrew() {
+      return isOffice() || (hasAccess() && get(accessPath()).data.role == 'crew'
+        && get(accessPath()).data.code == get(secretPath()).data.crewCode);
+    }
+    function goodCodes(d) {
+      return d.keys().hasOnly(['crewCode', 'officeCode'])
+        && d.crewCode is string && d.crewCode.size() >= 6
+        && d.officeCode is string && d.officeCode.size() >= 8
+        && d.crewCode != d.officeCode;
+    }
+
+    // First-time setup marker: anyone signed in may read it; it can be created once.
+    match /config/status {
+      allow read: if signedIn();
+      allow create: if signedIn() && exists(secretPath());
+    }
+    // The two codes. Readable only by the office. Created once at setup.
+    match /config/secret {
+      allow read: if isOffice();
+      allow update: if isOffice() && goodCodes(request.resource.data);
+      allow create: if signedIn() && !exists(/databases/$(database)/documents/config/status) && goodCodes(request.resource.data);
+    }
+    match /config/cards {
+      allow read: if isCrew();
+      allow write: if isOffice();
+    }
+    // One doc per device, holding the code it signed in with.
+    match /access/{uid} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['code', 'role', 'name', 'at'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60
+        && ((request.resource.data.role == 'crew' && request.resource.data.code == getAfter(secretPath()).data.crewCode)
+         || (request.resource.data.role == 'office' && request.resource.data.code == getAfter(secretPath()).data.officeCode));
+    }
+    match /receipts/{id} {
+      allow read: if isCrew();
+      allow create: if isCrew() && request.resource.data.by == request.auth.uid && request.resource.data.logged == false;
+      // Office can change anything. Crew can change or delete their own entries until the office logs them.
+      allow update: if isOffice() || (isCrew() && resource.data.by == request.auth.uid && resource.data.logged == false
+        && request.resource.data.logged == false && request.resource.data.by == resource.data.by);
+      allow delete: if isOffice() || (isCrew() && resource.data.by == request.auth.uid && resource.data.logged == false);
+    }
+  }
+}

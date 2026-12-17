@@ -1,0 +1,15 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function acc() { return firestore.get(/databases/(default)/documents/access/$(request.auth.uid)).data; }
+    function sec() { return firestore.get(/databases/(default)/documents/config/secret).data; }
+    function isOffice() { return request.auth != null && acc().role == 'office' && acc().code == sec().officeCode; }
+    function isCrew() { return isOffice() || (request.auth != null && acc().role == 'crew' && acc().code == sec().crewCode); }
+
+    match /receipts/{file} {
+      allow read: if isCrew();
+      allow create: if isCrew() && request.resource.size < 10 * 1024 * 1024 && request.resource.contentType.matches('image/.*');
+      allow delete: if isCrew();
+    }
+  }
+}

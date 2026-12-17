@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Receipt tracker</title>
+<meta name="theme-color" content="#141210">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Receipts">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<header><div class="wrap">
+<h1>Receipt <span>tracker</span></h1>
+<div class="lang" role="group" aria-label="Language"><button id="l-en" aria-pressed="true">EN</button><button id="l-es" aria-pressed="false">ES</button></div>
+</div></header>
+<nav id="nav" class="hide"><div class="wrap">
+<a href="#add" id="n-add" data-t="add">Add purchase</a>
+<a href="#transactions" id="n-list"><span data-t="list">Transactions</span><span class="badge hide" id="unBadge"></span></a>
+<a href="#settings" id="n-set" class="hide" data-t="settings">Settings</a>
+<button id="btnOut" class="out" data-t="signout">Sign out</button>
+</div></nav>
+<div id="status" class="hide"></div>
+
+<main>
+<!-- sign in -->
+<section id="v-gate" class="wrap gate hide">
+ <form id="gateForm" class="card" novalidate>
+  <h2 id="gateTitle" data-t="welcome">Sign in</h2>
+  <p class="hint" id="gateHint" data-t="gatehint">Enter your name and the company code.</p>
+  <div><label for="gName" data-t="yourname">Your name</label><input id="gName" autocomplete="name"></div>
+  <div><label for="gCode" data-t="code">Company code</label><input id="gCode" type="password" autocomplete="off"></div>
+  <div id="gateMsg" aria-live="polite"></div>
+  <button class="pri" type="submit" id="gateBtn" data-t="signin">Sign in</button>
+ </form>
+</section>
+
+<!-- first-time setup -->
+<section id="v-setup" class="wrap gate hide">
+ <form id="setupForm" class="card" novalidate>
+  <h2>Set up the app</h2>
+  <p class="hint">This shows only once, the first time the app is opened. Pick two codes. The crew code is for adding purchases. The office code is for you: marking transactions logged, editing anything, and managing card accounts. Use at least 6 characters for the crew code and 8 for the office code.</p>
+  <div><label for="sName">Your name</label><input id="sName"></div>
+  <div><label for="sCrew">Crew code</label><input id="sCrew" autocomplete="off"></div>
+  <div><label for="sOffice">Office code</label><input id="sOffice" autocomplete="off"></div>
+  <div id="setupMsg" aria-live="polite"></div>
+  <button class="pri" type="submit" id="setupBtn">Save codes and start</button>
+ </form>
+</section>
+
+<!-- add -->
+<section id="v-add" class="wrap hide">
+<div class="addgrid">
+ <div class="shot" id="shot">
+  <svg class="camico" id="camIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>
+  <img id="prev" class="hide" alt="Receipt photo">
+  <button class="pri big" id="btnCam" type="button" data-t="photo">Take photo of receipt</button>
+  <button id="btnLib" type="button" data-t="choose">Choose from photos</button>
+  <button id="btnRm" type="button" class="hide ghost" data-t="rmphoto">Remove photo</button>
+  <p id="shotNote" data-t="noreceipt">No receipt? Skip the photo and fill in the details. Good for online orders.</p>
+  <input type="file" id="fCam" accept="image/*" capture="environment" class="hide">
+  <input type="file" id="fLib" accept="image/*" class="hide">
+ </div>
+ <form class="form card" id="frm" novalidate>
+  <div><label for="fDate" data-t="date">Date</label><input type="date" id="fDate"></div>
+  <div><label for="fAmt" data-t="amount">Total amount</label><input id="fAmt" inputmode="decimal" placeholder="0.00"></div>
+  <div class="full"><label for="fStore" data-t="store">Store or vendor</label><input id="fStore" list="dlStore" autocomplete="off" placeholder="Home Depot"></div>
+  <div class="full"><label for="fJob" data-t="job">PO or job name</label><input id="fJob" list="dlJob" autocomplete="off"></div>
+  <div><label for="fL4" data-t="last4">Last 4 of card</label><input id="fL4" inputmode="numeric" maxlength="4" placeholder="1234"></div>
+  <div id="whyBox"><label for="fWhy" data-t="why">No receipt because</label>
+   <select id="fWhy"><option value="online" data-t="online">Online order</option><option value="phone" data-t="phonebuy">Phone order</option><option value="lost" data-t="lost">Lost receipt</option><option value="other" data-t="other">Other</option></select></div>
+  <div class="full"><label data-t="acct">Card account</label><div class="acctpick" id="acctPick"></div><p class="hint" id="acctHint"></p></div>
+  <div class="full"><label for="fNotes" data-t="notes">Notes (optional)</label><textarea id="fNotes" rows="2"></textarea></div>
+  <div class="full" id="addMsg" aria-live="polite"></div>
+  <button class="pri full" id="btnSave" type="submit" data-t="save">Save purchase</button>
+ </form>
+</div>
+<datalist id="dlStore"></datalist><datalist id="dlJob"></datalist>
+</section>
+
+<!-- list -->
+<section id="v-list" class="wrap hide">
+ <div class="sum" id="sum"></div>
+ <div class="bar">
+  <div class="seg" role="group" aria-label="Status">
+   <button id="s-un" aria-pressed="true" data-t="unlogged">Unlogged</button><button id="s-lo" aria-pressed="false" data-t="logged">Logged</button><button id="s-all" aria-pressed="false" data-t="all">All</button>
+  </div>
+  <select id="qCard" aria-label="Card account"></select>
+  <select id="qMonth" aria-label="Month"></select>
+  <input id="qText" type="search" placeholder="Search store, job, last 4" aria-label="Search">
+  <label class="chk"><input type="checkbox" id="qMine"> <span data-t="mine">Only mine</span></label>
+ </div>
+ <div class="rows" id="rows"></div>
+ <div class="foot">
+  <button id="btnCsv" data-t="csv">Download CSV</button>
+  <button id="btnCopy" data-t="copy">Copy as table</button>
+  <button id="btnBulk" class="hide" data-t="bulk">Mark all shown as logged</button>
+ </div>
+ <p class="hint" id="listHint"></p>
+</section>
+
+<!-- settings (office) -->
+<section id="v-set" class="wrap narrow hide">
+ <h2 class="sec">Card accounts</h2>
+ <p class="hint">Rename an account and every entry under it shows the new name. Getting a new card? Add a new account and archive the old one, so past entries keep their old name. Archived accounts drop off the crew's form but stay in your records. List each account's cards by last 4 and the form picks the account automatically.</p>
+ <div id="accList"></div>
+ <div class="foot"><button id="btnAddAcc">Add account</button><button class="pri" id="btnSaveAcc">Save accounts</button></div>
+ <div id="accMsg" aria-live="polite"></div>
+
+ <h2 class="sec" style="margin-top:36px">Codes</h2>
+ <p class="hint">Changing the crew code signs out everyone on the crew. They'll need the new code to get back in, so do this when someone leaves. Changing the office code signs out other office devices.</p>
+ <form id="codeForm" class="card" novalidate>
+  <div><label for="cCrew">Crew code</label><input id="cCrew" autocomplete="off"></div>
+  <div><label for="cOffice">Office code</label><input id="cOffice" autocomplete="off"></div>
+  <div id="codeMsg" aria-live="polite"></div>
+  <button class="pri" type="submit">Save codes</button>
+ </form>
+</section>
+</main>
+
+<dialog id="dlg"><form class="dl" id="dForm" method="dialog" novalidate>
+ <h3 class="full" id="dTitle">Purchase</h3>
+ <a class="full hide" id="dImgA" target="_blank" rel="noopener"><img id="dImg" alt="Receipt photo"></a>
+ <p class="full hint hide" id="dNoImg"></p>
+ <div><label for="eDate" data-t="date">Date</label><input type="date" id="eDate"></div>
+ <div><label for="eAmt" data-t="amount">Total amount</label><input id="eAmt" inputmode="decimal"></div>
+ <div class="full"><label for="eStore" data-t="store">Store or vendor</label><input id="eStore" list="dlStore"></div>
+ <div class="full"><label for="eJob" data-t="job">PO or job name</label><input id="eJob" list="dlJob"></div>
+ <div><label for="eL4" data-t="last4">Last 4 of card</label><input id="eL4" inputmode="numeric" maxlength="4"></div>
+ <div><label for="eAcct" data-t="acct">Card account</label><select id="eAcct"></select></div>
+ <div class="full"><label for="eNotes" data-t="notes">Notes (optional)</label><textarea id="eNotes" rows="2"></textarea></div>
+ <p class="full hint" id="dMeta"></p>
+ <div class="full" id="dMsg"></div>
+ <div class="full acts">
+  <button type="button" class="danger" id="dDel" data-t="del">Delete</button>
+  <button type="button" id="dLog"></button>
+  <button type="button" id="dClose" data-t="close">Close</button>
+  <button type="button" class="pri" id="dSave" data-t="savech">Save changes</button>
+ </div>
+</form></dialog>
+
+<dialog id="cfm"><div class="dl"><p class="full" id="cfmTxt"></p>
+ <div class="full acts"><button id="cfmNo" data-t="cancel">Cancel</button><button class="pri" id="cfmYes">OK</button></div></div></dialog>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
