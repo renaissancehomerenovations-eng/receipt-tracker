@@ -22,17 +22,7 @@ Runs on Vite + Firebase (Firestore and anonymous Auth, free Spark plan) and depl
 
 ### 2. Deploy on Vercel
 1. On https://vercel.com click **Add New → Project** and import the `receipt-tracker` GitHub repo. Vercel detects Vite on its own.
-2. Before you click Deploy, open **Environment Variables** and add these six, copying each value from the Firebase config:
-
-   | Name | From firebaseConfig |
-   |---|---|
-   | `VITE_FIREBASE_API_KEY` | apiKey |
-   | `VITE_FIREBASE_AUTH_DOMAIN` | authDomain |
-   | `VITE_FIREBASE_PROJECT_ID` | projectId |
-   | `VITE_FIREBASE_STORAGE_BUCKET` | storageBucket |
-   | `VITE_FIREBASE_MESSAGING_SENDER_ID` | messagingSenderId |
-   | `VITE_FIREBASE_APP_ID` | appId |
-
+2. No environment variables are needed: the Firebase web config for `renaissance-receipts-eb181` is in `src/main.js`. (To point at a different project, set the `VITE_FIREBASE_*` variables from `.env.example` in Vercel.)
 3. Click **Deploy**. Vercel gives you the link.
 
 ### 3. First open (you, not the crew)

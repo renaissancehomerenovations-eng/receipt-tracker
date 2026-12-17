@@ -2,13 +2,16 @@ import { initializeApp } from 'firebase/app';
 import { getAuth, signInAnonymously, onAuthStateChanged, signOut } from 'firebase/auth';
 import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, orderBy, limit, onSnapshot, writeBatch } from 'firebase/firestore';
 
+// Public web config for the renaissance-receipts Firebase project (not secret; access is enforced by firestore.rules).
+// Vercel environment variables, if set, take priority.
+const env = import.meta.env;
 const app = initializeApp({
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  apiKey: env.VITE_FIREBASE_API_KEY || 'AIzaSyBb8KvzUswdgbAMvxzycA4EYCF7GzrLv7s',
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || 'renaissance-receipts-eb181.firebaseapp.com',
+  projectId: env.VITE_FIREBASE_PROJECT_ID || 'renaissance-receipts-eb181',
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || 'renaissance-receipts-eb181.firebasestorage.app',
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || '183056042468',
+  appId: env.VITE_FIREBASE_APP_ID || '1:183056042468:web:cc1976806df2c26bc49ff1',
 });
 const auth = getAuth(app), db = getFirestore(app);
 
