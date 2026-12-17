@@ -44,6 +44,16 @@ service cloud.firestore {
         && ((request.resource.data.role == 'crew' && request.resource.data.code == getAfter(secretPath()).data.crewCode)
          || (request.resource.data.role == 'office' && request.resource.data.code == getAfter(secretPath()).data.officeCode));
     }
+    // Receipt photos, stored as small JPEG data URLs (one doc per receipt, same id).
+    match /photos/{id} {
+      allow read: if isCrew();
+      allow create: if isCrew() && request.resource.data.keys().hasOnly(['data', 'by'])
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.data is string && request.resource.data.data.size() < 700000
+        && request.resource.data.data.matches('^data:image/jpeg;base64,.*');
+      allow delete: if isOffice() || (isCrew() && resource.data.by == request.auth.uid
+        && !existsAfter(/databases/$(database)/documents/receipts/$(id)));
+    }
     match /receipts/{id} {
       allow read: if isCrew();
       allow create: if isCrew() && request.resource.data.by == request.auth.uid && request.resource.data.logged == false;

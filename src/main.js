@@ -1,7 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, signInAnonymously, onAuthStateChanged, signOut } from 'firebase/auth';
 import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, orderBy, limit, onSnapshot, writeBatch } from 'firebase/firestore';
-import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 
 const app = initializeApp({
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -11,7 +10,7 @@ const app = initializeApp({
   messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 });
-const auth = getAuth(app), db = getFirestore(app), storage = getStorage(app);
+const auth = getAuth(app), db = getFirestore(app);
 
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -44,7 +43,7 @@ $('l-es').onclick = () => { lang = 'es'; store.set('rt-lang', lang); applyLang()
 /* ---------- state ---------- */
 let uid = null, role = null, myName = store.get('rt-name') || '';
 let cards = DEFAULT_CARDS.slice(), rows = [], rowsLoaded = false;
-let photo = null, photoUrl = null, acct = store.get('rt-acct'), acctAuto = false, status = 'un', editId = null;
+let photo = null, acct = store.get('rt-acct'), acctAuto = false, status = 'un', editId = null;
 let unsubs = [];
 const isOffice = () => role === 'office';
 
@@ -163,20 +162,23 @@ $('eL4').addEventListener('input', e => { e.target.value = e.target.value.replac
 
 $('btnCam').onclick = () => $('fCam').click();
 $('btnLib').onclick = () => $('fLib').click();
+// Photos are saved inside the database (free plan, no Storage), so each one must stay well under Firestore's 1 MB document limit.
+const MAX_PHOTO = 600 * 1024;
 async function shrink(file) {
-  try {
-    const bmp = await createImageBitmap(file);
-    const k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+  const bmp = await createImageBitmap(file);
+  for (const [side, q] of [[1600, 0.72], [1400, 0.62], [1200, 0.55], [1000, 0.5], [800, 0.45]]) {
+    const k = Math.min(1, side / Math.max(bmp.width, bmp.height));
     const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-    return await new Promise(r => c.toBlob(b => r(b || file), 'image/jpeg', 0.82));
-  } catch { return file; }
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+    const url = c.toDataURL('image/jpeg', q);
+    if (url.length <= MAX_PHOTO) return url;
+  }
+  throw new Error('Photo too large');
 }
 async function takeFile(e) {
   const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
-  photo = await shrink(f);
-  if (photoUrl) URL.revokeObjectURL(photoUrl);
-  photoUrl = URL.createObjectURL(photo); $('prev').src = photoUrl; showPhoto(true);
+  try { photo = await shrink(f); } catch { msg($('addMsg'), 'bad', lang === 'es' ? 'No se pudo usar esa foto. Prueba otra.' : "Couldn't use that photo. Try another."); return; }
+  $('prev').src = photo; showPhoto(true);
 }
 $('fCam').onchange = takeFile; $('fLib').onchange = takeFile;
 function showPhoto(on) {
@@ -198,10 +200,11 @@ $('frm').addEventListener('submit', async e => {
   $('btnSave').disabled = true;
   const id = newId();
   try {
-    let photoPath = null;
-    if (photo) { msg(m, '', t('uploading')); photoPath = `receipts/${id}.jpg`; await uploadBytes(ref(storage, photoPath), photo, { contentType: 'image/jpeg' }); }
     msg(m, '', t('saving'));
-    const w = setDoc(doc(db, 'receipts', id), { ...r, cardName: cardById(r.card)?.name || '', hasReceipt: !!photoPath, noReceiptReason: photoPath ? '' : $('fWhy').value, photoPath, by: uid, byName: myName, createdAt: Date.now(), logged: false, loggedAt: null, loggedByName: null });
+    const b = writeBatch(db);
+    if (photo) b.set(doc(db, 'photos', id), { data: photo, by: uid });
+    b.set(doc(db, 'receipts', id), { ...r, cardName: cardById(r.card)?.name || '', hasReceipt: !!photo, noReceiptReason: photo ? '' : $('fWhy').value, by: uid, byName: myName, createdAt: Date.now(), logged: false, loggedAt: null, loggedByName: null });
+    const w = b.commit();
     if (!navigator.onLine) msg(m, 'ok', t('offline')); else await w;
     store.set('rt-l4', r.last4); store.set('rt-acct', r.card);
     $('fStore').value = ''; $('fAmt').value = ''; $('fNotes').value = ''; $('fDate').value = today(); photo = null; showPhoto(false);
@@ -290,8 +293,8 @@ async function openDetail(id) {
   const r = rows.find(x => x.id === id); if (!r) return; editId = id;
   $('dTitle').textContent = `${r.store} · ${money(r.amount)}`;
   $('dImgA').classList.add('hide'); $('dNoImg').classList.add('hide');
-  if (r.photoPath) {
-    getDownloadURL(ref(storage, r.photoPath)).then(u => { if (editId !== id) return; $('dImg').src = u; $('dImgA').href = u; $('dImgA').classList.remove('hide'); })
+  if (r.hasReceipt) {
+    getDoc(doc(db, 'photos', id)).then(s => { if (editId !== id) return; const u = s.exists() ? s.data().data : ''; if (!String(u).startsWith('data:image/jpeg;base64,')) throw 0; $('dImg').src = u; $('dImgA').removeAttribute('href'); $('dImgA').classList.remove('hide'); })
       .catch(() => { $('dNoImg').textContent = 'Photo could not be loaded.'; $('dNoImg').classList.remove('hide'); });
   } else { $('dNoImg').classList.remove('hide'); $('dNoImg').textContent = t('noimg') + (r.noReceiptReason ? ' · ' + t(r.noReceiptReason === 'phone' ? 'phonebuy' : r.noReceiptReason) : ''); }
   $('eDate').value = r.date || ''; $('eAmt').value = r.amount.toFixed(2); $('eStore').value = r.store || ''; $('eJob').value = r.job || ''; $('eL4').value = r.last4 || ''; $('eAcct').value = r.card || ''; $('eNotes').value = r.notes || '';
@@ -317,7 +320,7 @@ $('dSave').onclick = async () => {
 $('dDel').onclick = async () => {
   const r = rows.find(x => x.id === editId); if (!r) return; $('dlg').close();
   if (!await confirmIt(`Delete ${r.store} · ${money(r.amount)} on ${fmtD(r.date)}? This can't be undone.`, t('del'))) return;
-  try { await deleteDoc(doc(db, 'receipts', r.id)); if (r.photoPath) deleteObject(ref(storage, r.photoPath)).catch(() => {}); }
+  try { const b = writeBatch(db); b.delete(doc(db, 'receipts', r.id)); if (r.hasReceipt) b.delete(doc(db, 'photos', r.id)); await b.commit(); }
   catch (err) { setStatus(err?.message || 'Error', true, 4000); }
 };
 
